@@ -2,98 +2,76 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <title>Tree-Topper</title>
 <style>
-  * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
-  html, body {
-    width: 100%; height: 100%; overflow: hidden;
-    background: #140e1a;
-    font-family: 'Courier New', Courier, monospace;
-    color: #fff6e5;
-    touch-action: none;
-  }
-  #game-wrap {
-    position: relative;
-    width: 100vw; height: 100vh;
-    display: flex; justify-content: center; align-items: center;
-    background: #140e1a;
-  }
-  canvas {
-    image-rendering: pixelated;
-    image-rendering: crisp-edges;
-    width: 100%; height: 100%;
-    max-width: 56.25vh;
-    max-height: 177.78vw;
-    display: block;
-    box-shadow: 0 0 40px rgba(0,0,0,0.8);
-  }
+  *{box-sizing:border-box;margin:0;padding:0;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+  html,body{width:100%;height:100%;overflow:hidden;background:#140e1a;touch-action:none}
+  #c{display:block;width:100vw;height:100vh;object-fit:contain;image-rendering:pixelated;image-rendering:crisp-edges;background:#1b1124}
+  #err{position:fixed;top:0;left:0;right:0;background:#7f1d1d;color:#fde047;font:12px monospace;padding:8px;display:none;z-index:99}
 </style>
 </head>
 <body>
-<div id="game-wrap">
-  <canvas id="c" width="180" height="320"></canvas>
-</div>
+<div id="err"></div>
+<canvas id="c" width="180" height="320"></canvas>
 <script>
+window.onerror = function(m, s, l) {
+  var e = document.getElementById('err');
+  e.style.display = 'block';
+  e.textContent = 'ERR L' + l + ': ' + m;
+};
 (() => {
   const canvas = document.getElementById('c');
   const ctx = canvas.getContext('2d');
   ctx.imageSmoothingEnabled = false;
-
   const W = 180, H = 320;
 
-  // ==================== 8-BIT AUDIO ENGINE ====================
-  const AudioCtx = window.AudioContext || window.webkitAudioContext;
+  // 8-BIT AUDIO
+  const AC = window.AudioContext || window.webkitAudioContext;
   let actx = null;
   function initAudio() {
-    if (!actx) actx = new AudioCtx();
+    if (!AC) return;
+    if (!actx) actx = new AC();
     if (actx.state === 'suspended') actx.resume();
   }
-  function tone(freq, dur, type='square', vol=0.08, slide=0) {
+  function tone(f, d, type='square', vol=0.08, slide=0) {
     if (!actx) return;
-    const o = actx.createOscillator();
-    const g = actx.createGain();
-    o.type = type;
-    o.frequency.setValueAtTime(freq, actx.currentTime);
-    if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(40, freq + slide), actx.currentTime + dur);
+    const o = actx.createOscillator(), g = actx.createGain();
+    o.type = type; o.frequency.setValueAtTime(f, actx.currentTime);
+    if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(40, f + slide), actx.currentTime + d);
     g.gain.setValueAtTime(vol, actx.currentTime);
-    g.gain.exponentialRampToValueAtTime(0.001, actx.currentTime + dur);
-    o.connect(g); g.connect(actx.destination);
-    o.start(); o.stop(actx.currentTime + dur);
+    g.gain.exponentialRampToValueAtTime(0.001, actx.currentTime + d);
+    o.connect(g); g.connect(actx.destination); o.start(); o.stop(actx.currentTime + d);
   }
-  function noise(dur, vol=0.06) {
+  function noise(d, vol=0.06) {
     if (!actx) return;
-    const buf = actx.createBuffer(1, actx.sampleRate * dur, actx.sampleRate);
-    const data = buf.getChannelData(0);
-    for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
-    const src = actx.createBufferSource();
-    src.buffer = buf;
-    const g = actx.createGain();
-    g.gain.setValueAtTime(vol, actx.currentTime);
-    g.gain.exponentialRampToValueAtTime(0.001, actx.currentTime + dur);
-    src.connect(g); g.connect(actx.destination);
-    src.start();
+    const b = actx.createBuffer(1, actx.sampleRate * d, actx.sampleRate), ch = b.getChannelData(0);
+    for (let i = 0; i < ch.length; i++) ch[i] = Math.random() * 2 - 1;
+    const s = actx.createBufferSource(), g = actx.createGain();
+    s.buffer = b; g.gain.setValueAtTime(vol, actx.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.001, actx.currentTime + d);
+    s.connect(g); g.connect(actx.destination); s.start();
   }
   const SFX = {
     pickup: () => tone(520, 0.06, 'triangle', 0.1, 140),
-    place: () => { tone(320, 0.07, 'square', 0.07, -60); setTimeout(()=>tone(640, 0.06, 'triangle', 0.08), 40); },
+    place: () => { tone(320, 0.07, 'square', 0.07, -60); setTimeout(() => tone(640, 0.06, 'triangle', 0.08), 40); },
     creak: () => tone(110, 0.18, 'sawtooth', 0.06, -35),
-    tick: (n) => tone(330 * Math.pow(1.07, n), 0.09, 'square', 0.08),
-    mult: (n) => { tone(523 * Math.pow(1.06, n), 0.12, 'triangle', 0.12); tone(659 * Math.pow(1.06, n), 0.12, 'square', 0.06); },
-    coin: () => { tone(987, 0.07, 'square', 0.08); setTimeout(()=>tone(1318, 0.14, 'square', 0.08), 65); },
-    water: () => { [400, 520, 660, 820].forEach((f,i)=>setTimeout(()=>tone(f, 0.07, 'sine', 0.09), i*45)); },
+    tick: n => tone(330 * Math.pow(1.07, n), 0.09, 'square', 0.08),
+    mult: n => { tone(523 * Math.pow(1.06, n), 0.12, 'triangle', 0.12); tone(659 * Math.pow(1.06, n), 0.12, 'square', 0.06); },
+    coin: () => { tone(987, 0.07, 'square', 0.08); setTimeout(() => tone(1318, 0.14, 'square', 0.08), 65); },
+    water: () => [400, 520, 660, 820].forEach((f, i) => setTimeout(() => tone(f, 0.07, 'sine', 0.09), i * 45)),
     vacuum: () => { noise(0.08, 0.05); tone(220, 0.07, 'triangle', 0.04, 180); },
     zap: () => { noise(0.18, 0.12); tone(140, 0.2, 'sawtooth', 0.1, -90); },
-    tip: () => { [300, 220, 150, 90].forEach((f,i)=>setTimeout(()=>tone(f, 0.14, 'sawtooth', 0.1), i*80)); },
-    win: () => { [523, 659, 784, 1046].forEach((f,i)=>setTimeout(()=>tone(f, 0.16, 'square', 0.09), i*95)); },
+    tip: () => [300, 220, 150, 90].forEach((f, i) => setTimeout(() => tone(f, 0.14, 'sawtooth', 0.1), i * 80)),
+    win: () => [523, 659, 784, 1046].forEach((f, i) => setTimeout(() => tone(f, 0.16, 'square', 0.09), i * 95)),
     btn: () => tone(440, 0.05, 'triangle', 0.08)
   };
 
-  // ==================== DATA: ORNAMENTS, HEIRLOOMS, TIERS ====================
-  const ORNAMENTS = [
+  // DATA
+  const ORNS = [
     { id:'bauble_r', name:'Ruby Bauble', tag:'glass', cheer:15, glow:0, wt:1, watts:0, cost:3, col:'#e63946', hi:'#ff9aa2', desc:'+15 Cheer. Classic glass.' },
-    { id:'bauble_g', name:'Gold Bauble', tag:'glass', cheer:12, glow:0, wt:1, watts:0, cost:4, col:'#f4b41b', hi:'#fff3b0', desc:'+12 Cheer. +1 Coin on score.', bonusCoin:1 },
-    { id:'lights_w', name:'Warm Lights', tag:'light', cheer:5, glow:2, wt:1, watts:2, cost:4, col:'#ffd166', hi:'#ffffff', desc:'+2 Glow. +1 Glow per adj Glass.' },
+    { id:'bauble_g', name:'Gold Bauble', tag:'glass', cheer:12, glow:0, wt:1, watts:0, cost:4, col:'#f4b41b', hi:'#fff3b0', desc:'+12 Cheer, +$1 on score.', bonusCoin:1 },
+    { id:'lights_w', name:'Warm Lights', tag:'light', cheer:5, glow:2, wt:1, watts:2, cost:4, col:'#ffd166', hi:'#ffffff', desc:'+2 Glow. +1 per adj Glass.' },
     { id:'lights_b', name:'LED Icicles', tag:'light', cheer:4, glow:3, wt:0, watts:1, cost:5, col:'#4cc9f0', hi:'#caf0f8', desc:'0 Wt, 1W. +3 Glow.' },
     { id:'tinsel',   name:'Silver Tinsel', tag:'tinsel', cheer:8, glow:2, wt:0, watts:0, cost:4, col:'#cbd5e1', hi:'#ffffff', desc:'0 Wt. Doubles adj Cheer!' },
     { id:'candy',    name:'Candy Cane', tag:'sweet', cheer:18, glow:1, wt:1, watts:0, cost:4, col:'#ff4d6d', hi:'#ffffff', desc:'+18 Cheer, +1 Glow.' },
@@ -104,7 +82,6 @@
     { id:'snowflk',  name:'Frost Flake', tag:'glass', cheer:20, glow:2, wt:1, watts:0, cost:5, col:'#93c5fd', hi:'#ffffff', desc:'+20 Cheer, +2 Glow.' },
     { id:'star_top', name:'Golden Star', tag:'topper', cheer:50, glow:5, wt:2, watts:2, cost:0, col:'#fbbf24', hi:'#ffffff', desc:'THE TOPPER! +50 Cheer, +5 Glow.' }
   ];
-
   const HEIRLOOMS = [
     { id:'g_tinsel', name:"Grandma's Tinsel", cost:6, col:'#e2e8f0', desc:'All Glass give +2 Glow.' },
     { id:'surge',    name:'Surge Protector',  cost:6, col:'#38bdf8', desc:'+4 Max Fuse Watts.' },
@@ -115,419 +92,257 @@
     { id:'spark',    name:'Copper Wire',      cost:7, col:'#fb923c', desc:'Lights trigger +2 extra Glow.' },
     { id:'pine',     name:'Fresh Sap',        cost:5, col:'#22c55e', desc:'All branches +1 Wt cap.' }
   ];
-
   const TIERS = [
-    { num:1, name:'Tier 1: Base Boughs',   goal:120,  boss:null,       bossDesc:'Warm up! Place ornaments & Light It Up.' },
-    { num:2, name:'Tier 2: Lower Crown',   goal:280,  boss:'dry',      bossDesc:'BOSS: Dry Pine (-1 branch Wt cap unless watered)' },
-    { num:3, name:'Tier 3: Mid-Tree',      goal:520,  boss:'cat',      bossDesc:'BOSS: The Cat! Outer Glass/Sweet lose half Cheer' },
-    { num:4, name:'Tier 4: Upper Boughs',  goal:850,  boss:'wiring',   bossDesc:'BOSS: Old Wiring (-2 Max Fuse Watts!)' },
-    { num:5, name:'Tier 5: THE TOPPER',    goal:1350, boss:'finale',   bossDesc:'FINALE: Place the Golden Star for max cascade!' }
+    { num:1, name:'Tier 1: Base Boughs',  goal:120,  boss:null,     bossDesc:'Warm up! Place ornaments & Light It Up.' },
+    { num:2, name:'Tier 2: Lower Crown',  goal:280,  boss:'dry',    bossDesc:'BOSS: Dry Pine (-1 Wt cap if dry)' },
+    { num:3, name:'Tier 3: Mid-Tree',     goal:520,  boss:'cat',    bossDesc:'BOSS: The Cat! Outer Glass/Sweet halved' },
+    { num:4, name:'Tier 4: Upper Boughs', goal:850,  boss:'wiring', bossDesc:'BOSS: Old Wiring (-2 Max Fuse Watts!)' },
+    { num:5, name:'Tier 5: THE TOPPER',   goal:1350, boss:'finale', bossDesc:'FINALE: Place the Golden Star!' }
   ];
 
-  // ==================== GAME STATE ====================
-  let state = 'TITLE'; // TITLE, PLAY, SCORING, SHOP, WIN, GAMEOVER
-  let tick = 0;
-  let shake = 0;
-  let gameOverReason = '';
-
-  let run = {};
-  let particles = [];
-  let popups = [];
+  // STATE
+  let state = 'TITLE', tick = 0, shake = 0, gameOverReason = '';
+  let run = { balance: 0, slots: [], heirlooms: [], hand: [] };
+  let particles = [], popups = [], floorNeedles = [];
   let snow = Array.from({length:36}, () => ({ x:Math.random()*W, y:Math.random()*140, s:0.3+Math.random()*0.6, r:Math.random()>0.7?2:1 }));
-  let floorNeedles = [];
+  let selIdx = -1, dragging = false, dragX = 0, dragY = 0;
+  let scoreQueue = [], scoreTimer = 0, activeSlot = -1, curCheer = 0, curGlow = 1;
+  let shopOrns = [], shopHeir = null, vacCount = 0;
 
-  // Drag / selection state
-  let selectedHandIdx = -1;
-  let dragging = false;
-  let dragX = 0, dragY = 0;
-
-  // Scoring animation queue
-  let scoreQueue = [];
-  let scoreTimer = 0;
-  let activeSlotAnim = -1;
-  let curCheer = 0, curGlow = 1;
-
-  // Shop state
-  let shopOrnaments = [];
-  let shopHeirloom = null;
-  let vacuumedCount = 0;
+  const cloneOrn = id => ({ ...(ORNS.find(o => o.id === id) || ORNS[0]), uid: Math.random().toString(36).slice(2) });
+  const hasH = id => run.heirlooms.some(h => h.id === id);
+  const maxWatts = () => Math.max(4, run.maxWatts + (hasH('surge') ? 4 : 0) - (TIERS[run.tierIdx].boss === 'wiring' ? 2 : 0));
+  const ornWt = o => Math.max(0, o.wt - (hasH('hooks') && o.wt >= 2 ? 1 : 0));
 
   function startRun() {
-    initAudio();
-    SFX.win();
+    initAudio(); SFX.win();
     run = {
-      tierIdx: 0,
-      coins: 5,
-      hydration: 3, // 0..3
-      maxWatts: 8,
-      heirlooms: [],
-      bin: [
-        cloneOrn('bauble_r'), cloneOrn('bauble_r'), cloneOrn('bauble_g'),
-        cloneOrn('lights_w'), cloneOrn('lights_w'), cloneOrn('tinsel'),
-        cloneOrn('candy'), cloneOrn('felt'), cloneOrn('bell')
-      ],
-      hand: [],
-      slots: [],
-      turnsLeft: 2,
-      tierScore: 0,
-      balance: 0, // -100 to +100
-      watts: 0,
-      totalScore: 0
+      tierIdx:0, coins:5, hydration:3, maxWatts:8, heirlooms:[], totalScore:0,
+      bin: ['bauble_r','bauble_r','bauble_g','lights_w','lights_w','tinsel','candy','felt','bell'].map(cloneOrn),
+      hand:[], slots:[], turnsLeft:2, tierScore:0, balance:0, watts:0
     };
-    setupTier(0);
-    state = 'PLAY';
-  }
-
-  function cloneOrn(id) {
-    const base = ORNAMENTS.find(o => o.id === id) || ORNAMENTS[0];
-    return { ...base, uid: Math.random().toString(36).slice(2) };
-  }
-
-  function hasHeirloom(id) { return run.heirlooms.some(h => h.id === id); }
-
-  function getMaxWatts() {
-    let w = run.maxWatts + (hasHeirloom('surge') ? 4 : 0);
-    if (TIERS[run.tierIdx].boss === 'wiring') w = Math.max(4, w - 2);
-    return w;
-  }
-
-  function getOrnWeight(o) {
-    let w = o.wt;
-    if (hasHeirloom('hooks') && w >= 2) w -= 1;
-    return Math.max(0, w);
+    setupTier(0); state = 'PLAY';
   }
 
   function setupTier(idx) {
-    run.tierIdx = idx;
-    run.turnsLeft = 2;
-    run.tierScore = 0;
-    run.watts = 0;
-    run.balance = 0;
-    selectedHandIdx = -1;
-
-    // Build 7 branch slots arranged in a classic Christmas tree triangle
-    const baseCap = 3 + (run.hydration >= 2 ? 1 : 0) + (hasHeirloom('pine') ? 1 : 0) - (TIERS[idx].boss === 'dry' && run.hydration < 2 ? 1 : 0);
-    const layout = [
-      { id:0, x:90,  y:82,  side:0,  outer:false, cap:Math.max(2, baseCap-1), isTop:true },
-      { id:1, x:62,  y:116, side:-1, outer:true,  cap:Math.max(2, baseCap) },
-      { id:2, x:118, y:116, side:1,  outer:true,  cap:Math.max(2, baseCap) },
-      { id:3, x:46,  y:154, side:-2, outer:true,  cap:Math.max(2, baseCap+1) },
-      { id:4, x:90,  y:150, side:0,  outer:false, cap:Math.max(2, baseCap+1) },
-      { id:5, x:134, y:154, side:2,  outer:true,  cap:Math.max(2, baseCap+1) },
-      { id:6, x:90,  y:186, side:0,  outer:false, cap:Math.max(2, baseCap+1) }
-    ];
-    run.slots = layout.map(s => ({ ...s, orn: null, creak: 0 }));
-
-    // Draw 5 ornaments into hand
+    run.tierIdx = idx; run.turnsLeft = 2; run.tierScore = 0; run.watts = 0; run.balance = 0; selIdx = -1;
+    const cap = 3 + (run.hydration >= 2 ? 1 : 0) + (hasH('pine') ? 1 : 0) - (TIERS[idx].boss === 'dry' && run.hydration < 2 ? 1 : 0);
+    run.slots = [
+      { id:0, x:90,  y:82,  side:0,  outer:false, cap:Math.max(2, cap-1) },
+      { id:1, x:62,  y:116, side:-1, outer:true,  cap:Math.max(2, cap) },
+      { id:2, x:118, y:116, side:1,  outer:true,  cap:Math.max(2, cap) },
+      { id:3, x:46,  y:154, side:-2, outer:true,  cap:Math.max(2, cap+1) },
+      { id:4, x:90,  y:150, side:0,  outer:false, cap:Math.max(2, cap+1) },
+      { id:5, x:134, y:154, side:2,  outer:true,  cap:Math.max(2, cap+1) },
+      { id:6, x:90,  y:186, side:0,  outer:false, cap:Math.max(2, cap+1) }
+    ].map(s => ({ ...s, orn: null, creak: 0 }));
     drawHand();
-    if (idx === 4) {
-      // Guarantee Golden Star in hand on Tier 5!
-      run.hand[0] = cloneOrn('star_top');
-    }
+    if (idx === 4) run.hand[0] = cloneOrn('star_top');
   }
 
   function drawHand() {
-    const pool = [...run.bin].sort(() => Math.random() - 0.5);
-    run.hand = pool.slice(0, 5).map(o => ({ ...o, uid: Math.random().toString(36).slice(2) }));
-    selectedHandIdx = -1;
+    run.hand = [...run.bin].sort(() => Math.random() - 0.5).slice(0, 5).map(o => ({ ...o, uid: Math.random().toString(36).slice(2) }));
+    selIdx = -1;
   }
 
-  function recalcPhysics() {
-    let bal = 0;
-    let watts = 0;
-    const standMult = hasHeirloom('stand') ? 0.6 : 1.0;
+  function recalc() {
+    let bal = 0, w = 0, sm = hasH('stand') ? 0.6 : 1;
     run.slots.forEach(s => {
       if (s.orn) {
-        const w = getOrnWeight(s.orn);
-        bal += s.side * (w + 0.5) * 16 * standMult;
-        watts += s.orn.watts;
-        s.creak = w >= s.cap ? 1 : 0;
-      } else {
-        s.creak = 0;
-      }
+        const ow = ornWt(s.orn);
+        bal += s.side * (ow + 0.5) * 16 * sm;
+        w += s.orn.watts;
+        s.creak = ow >= s.cap ? 1 : 0;
+      } else s.creak = 0;
     });
     run.balance = Math.max(-110, Math.min(110, bal));
-    run.watts = watts;
+    run.watts = w;
   }
 
-  function placeOrnament(handIdx, slotIdx) {
-    const slot = run.slots[slotIdx];
-    const orn = run.hand[handIdx];
-    if (!slot || !orn || slot.orn) return false;
-
-    slot.orn = orn;
-    run.hand.splice(handIdx, 1);
-    selectedHandIdx = -1;
-    recalcPhysics();
-
-    SFX.place();
-    spawnSparkles(slot.x, slot.y, orn.col, 8);
-
-    if (slot.creak) {
-      SFX.creak();
-      spawnPopup(slot.x, slot.y - 10, 'CREAK!', '#fb923c');
-      for (let i=0;i<5;i++) particles.push({ x:slot.x+(Math.random()*12-6), y:slot.y+4, vx:(Math.random()-0.5)*0.6, vy:0.8+Math.random()*0.6, col:'#2d6a4f', life:45, needle:true });
+  function placeOrn(hi, si) {
+    const s = run.slots[si], o = run.hand[hi];
+    if (!s || !o || s.orn) return false;
+    s.orn = o; run.hand.splice(hi, 1); selIdx = -1; recalc();
+    SFX.place(); sparks(s.x, s.y, o.col, 8);
+    if (s.creak) {
+      SFX.creak(); pop(s.x, s.y - 10, 'CREAK!', '#fb923c');
+      for (let i = 0; i < 5; i++) particles.push({ x:s.x+(Math.random()*12-6), y:s.y+4, vx:(Math.random()-0.5)*0.6, vy:0.8+Math.random()*0.6, col:'#2d6a4f', life:45, needle:true });
     }
-
-    // Check immediate fail conditions
-    if (run.watts > getMaxWatts()) {
-      SFX.zap();
-      shake = 14;
-      gameOverReason = 'FUSE OVERLOADED! Too many Watts.';
-      state = 'GAMEOVER';
-      return true;
-    }
-    if (Math.abs(run.balance) >= 100) {
-      SFX.tip();
-      shake = 16;
-      gameOverReason = 'THE TREE TIPPED OVER! Watch your balance.';
-      state = 'GAMEOVER';
-      return true;
-    }
+    if (run.watts > maxWatts()) { SFX.zap(); shake = 14; gameOverReason = 'FUSE OVERLOADED! Too many Watts.'; state = 'GAMEOVER'; return true; }
+    if (Math.abs(run.balance) >= 100) { SFX.tip(); shake = 16; gameOverReason = 'TREE TIPPED OVER! Watch balance.'; state = 'GAMEOVER'; return true; }
     return true;
   }
 
-  function triggerLightItUp() {
+  function lightItUp() {
     const placed = run.slots.filter(s => s.orn);
-    if (placed.length === 0) {
-      spawnPopup(90, 140, 'PLACE ORNAMENTS!', '#f87171');
-      SFX.creak();
-      return;
-    }
-    state = 'SCORING';
-    curCheer = 0;
-    curGlow = 1;
-    scoreQueue = placed.map(s => s.id);
-    scoreTimer = 10;
-    activeSlotAnim = -1;
+    if (!placed.length) { pop(90, 140, 'PLACE ORNAMENTS!', '#f87171'); SFX.creak(); return; }
+    state = 'SCORING'; curCheer = 0; curGlow = 1;
+    scoreQueue = placed.map(s => s.id); scoreTimer = 10; activeSlot = -1;
   }
 
   function stepScoring() {
     if (scoreTimer > 0) { scoreTimer--; return; }
-    if (scoreQueue.length === 0) {
-      // Finish round tally
-      const roundTotal = Math.round(curCheer * curGlow);
-      run.tierScore += roundTotal;
-      run.totalScore += roundTotal;
-      spawnPopup(90, 120, `+${roundTotal} SPIRIT!`, '#fde047');
-      SFX.win();
-      shake = 6;
-      activeSlotAnim = -1;
-
+    if (!scoreQueue.length) {
+      const tot = Math.round(curCheer * curGlow);
+      run.tierScore += tot; run.totalScore += tot;
+      pop(90, 120, `+${tot} SPIRIT!`, '#fde047'); SFX.win(); shake = 6; activeSlot = -1;
       const tier = TIERS[run.tierIdx];
       if (run.tierScore >= tier.goal) {
-        // Tier Cleared!
-        if (run.tierIdx >= TIERS.length - 1) {
-          state = 'WIN';
-        } else {
-          // Award coins & go to Attic Shop
-          const bonus = 4 + run.turnsLeft * 2 + (hasHeirloom('skirt') ? 3 : 0);
-          run.coins += bonus;
+        if (run.tierIdx >= TIERS.length - 1) state = 'WIN';
+        else {
+          run.coins += 4 + run.turnsLeft * 2 + (hasH('skirt') ? 3 : 0);
           run.hydration = Math.max(0, run.hydration - 1);
-          setupShop();
-          state = 'SHOP';
+          setupShop(); state = 'SHOP';
         }
       } else {
         run.turnsLeft--;
-        if (run.turnsLeft <= 0) {
-          SFX.tip();
-          gameOverReason = `FELL SHORT OF ${tier.goal} SPIRIT!`;
-          state = 'GAMEOVER';
-        } else {
-          // Next turn in same tier: draw fresh hand
-          drawHand();
-          state = 'PLAY';
-        }
+        if (run.turnsLeft <= 0) { SFX.tip(); gameOverReason = `FELL SHORT OF ${tier.goal} SPIRIT!`; state = 'GAMEOVER'; }
+        else { drawHand(); state = 'PLAY'; }
       }
       return;
     }
-
-    const slotId = scoreQueue.shift();
-    activeSlotAnim = slotId;
-    const slot = run.slots[slotId];
-    const o = slot.orn;
-    const tier = TIERS[run.tierIdx];
-
-    // Calculate Cheer & Glow with synergies
-    let addCheer = o.cheer;
-    let addGlow = o.glow;
-
-    // Adjacency check (distance < 55px)
-    const adj = run.slots.filter(s => s.id !== slot.id && s.orn && Math.hypot(s.x - slot.x, s.y - slot.y) < 55);
-    if (o.id === 'lights_w') {
-      const adjGlass = adj.filter(s => s.orn.tag === 'glass').length;
-      addGlow += adjGlass;
+    const sid = scoreQueue.shift(); activeSlot = sid;
+    const s = run.slots[sid], o = s.orn, tier = TIERS[run.tierIdx];
+    let c = o.cheer, g = o.glow;
+    const adj = run.slots.filter(x => x.id !== s.id && x.orn && Math.hypot(x.x - s.x, x.y - s.y) < 55);
+    if (o.id === 'lights_w') g += adj.filter(x => x.orn.tag === 'glass').length;
+    if (adj.some(x => x.orn.id === 'tinsel')) c *= 2;
+    if (hasH('g_tinsel') && o.tag === 'glass') g += 2;
+    if (hasH('spark') && o.tag === 'light') g += 2;
+    if (s.creak) g += 1;
+    if (tier.boss === 'cat' && s.outer && !hasH('catnip') && (o.tag === 'glass' || o.tag === 'sweet')) {
+      c = Math.floor(c / 2); pop(s.x, s.y - 18, 'CAT BAT!', '#f472b6');
     }
-    if (adj.some(s => s.orn.id === 'tinsel')) {
-      addCheer *= 2;
-    }
-    if (hasHeirloom('g_tinsel') && o.tag === 'glass') addGlow += 2;
-    if (hasHeirloom('spark') && o.tag === 'light') addGlow += 2;
-    if (slot.creak) { addGlow += 1; } // Living on the edge bonus!
-
-    // Boss: The Cat
-    if (tier.boss === 'cat' && slot.outer && !hasHeirloom('catnip') && (o.tag === 'glass' || o.tag === 'sweet')) {
-      addCheer = Math.floor(addCheer / 2);
-      spawnPopup(slot.x, slot.y - 18, 'CAT BAT!', '#f472b6');
-    }
-
-    if (o.bonusCoin) {
-      run.coins += o.bonusCoin;
-      SFX.coin();
-    }
-
-    curCheer += addCheer;
-    curGlow += addGlow;
-
-    const stepNum = 7 - scoreQueue.length;
-    if (addGlow > 0) SFX.mult(stepNum); else SFX.tick(stepNum);
-    spawnSparkles(slot.x, slot.y, '#fde047', 10);
-    if (addCheer > 0) spawnPopup(slot.x - 10, slot.y - 8, `+${addCheer}`, '#60a5fa');
-    if (addGlow > 0) spawnPopup(slot.x + 12, slot.y - 14, `+${addGlow}x`, '#fbbf24');
-
+    if (o.bonusCoin) { run.coins += o.bonusCoin; SFX.coin(); }
+    curCheer += c; curGlow += g;
+    const n = 7 - scoreQueue.length;
+    if (g > 0) SFX.mult(n); else SFX.tick(n);
+    sparks(s.x, s.y, '#fde047', 10);
+    if (c > 0) pop(s.x - 10, s.y - 8, `+${c}`, '#60a5fa');
+    if (g > 0) pop(s.x + 12, s.y - 14, `+${g}x`, '#fbbf24');
     scoreTimer = 24;
   }
 
-  // ==================== ATTIC SHOP & CHORES ====================
   function setupShop() {
-    vacuumedCount = 0;
-    floorNeedles = Array.from({length:7}, (_,i) => ({
-      x: 24 + i * 22 + (Math.random()*8-4),
-      y: 268 + (Math.random()*16-8),
-      alive: true
-    }));
-    const availOrns = ORNAMENTS.filter(o => o.id !== 'star_top').sort(() => Math.random() - 0.5);
-    shopOrnaments = availOrns.slice(0, 3).map(o => ({ ...o, sold: false }));
-    const availHeir = HEIRLOOMS.filter(h => !hasHeirloom(h.id)).sort(() => Math.random() - 0.5);
-    shopHeirloom = availHeir.length ? { ...availHeir[0], sold: false } : null;
+    vacCount = 0;
+    floorNeedles = Array.from({length:7}, (_, i) => ({ x:24 + i*22 + (Math.random()*8-4), y:268 + (Math.random()*16-8), alive:true }));
+    shopOrns = ORNS.filter(o => o.id !== 'star_top').sort(() => Math.random() - 0.5).slice(0, 3).map(o => ({ ...o, sold:false }));
+    const ah = HEIRLOOMS.filter(h => !hasH(h.id)).sort(() => Math.random() - 0.5);
+    shopHeir = ah.length ? { ...ah[0], sold:false } : null;
   }
 
-  function spawnSparkles(x, y, col, count) {
-    for (let i=0;i<count;i++) {
-      const a = Math.random()*Math.PI*2;
-      const sp = 0.5 + Math.random()*1.4;
-      particles.push({ x, y, vx:Math.cos(a)*sp, vy:Math.sin(a)*sp, col, life:20+Math.random()*15 });
-    }
-  }
-  function spawnPopup(x, y, text, col) {
-    popups.push({ x, y, text, col, life:42 });
-  }
+  const sparks = (x, y, col, n) => { for (let i=0;i<n;i++) { const a=Math.random()*6.28, sp=0.5+Math.random()*1.4; particles.push({x,y,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp,col,life:20+Math.random()*15}); } };
+  const pop = (x, y, text, col) => popups.push({ x, y, text, col, life:42 });
+  const R = (x, y, w, h, col) => { ctx.fillStyle = col; ctx.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h)); };
+  const T = (s, x, y, col='#fff6e5', sz=7, al='center') => { ctx.fillStyle = col; ctx.font = `bold ${sz}px monospace`; ctx.textAlign = al; ctx.fillText(s, Math.round(x), Math.round(y)); };
 
-  // ==================== PIXEL ART DRAWING ====================
-  function rect(x, y, w, h, col) {
-    ctx.fillStyle = col;
-    ctx.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));
-  }
-  function txt(str, x, y, col='#fff6e5', size=7, align='center') {
-    ctx.fillStyle = col;
-    ctx.font = `bold ${size}px monospace`;
-    ctx.textAlign = align;
-    ctx.fillText(str, Math.round(x), Math.round(y));
-  }
-
-  function drawBackground() {
-    // Cozy dark burgundy/plum wallpaper
-    rect(0, 0, W, H, '#1b1124');
-    for (let x=0; x<W; x+=12) rect(x, 0, 2, 224, '#22152e');
-
-    // Window with falling snow
-    rect(12, 46, 38, 46, '#0f172a');
-    ctx.save();
-    ctx.beginPath(); ctx.rect(12, 46, 38, 46); ctx.clip();
-    snow.forEach(s => {
-      rect(12 + (s.x % 38), 46 + ((s.y + tick*s.s) % 46), s.r, s.r, '#e2e8f0');
-    });
+  function drawBG() {
+    R(0,0,W,H,'#1b1124');
+    for (let x=0;x<W;x+=12) R(x,0,2,224,'#22152e');
+    R(12,46,38,46,'#0f172a');
+    ctx.save(); ctx.beginPath(); ctx.rect(12,46,38,46); ctx.clip();
+    snow.forEach(s => R(12+(s.x%38), 46+((s.y+tick*s.s)%46), s.r, s.r, '#e2e8f0'));
     ctx.restore();
-    // Window frame
-    rect(10, 44, 42, 3, '#5c3a21'); rect(10, 92, 42, 3, '#5c3a21');
-    rect(10, 44, 3, 50, '#5c3a21'); rect(49, 44, 3, 50, '#5c3a21');
-    rect(30, 46, 2, 46, '#5c3a21'); rect(12, 68, 38, 2, '#5c3a21');
-
-    // Warm pixel fireplace glow on right
-    rect(134, 174, 38, 48, '#4a2511');
-    rect(138, 186, 30, 36, '#1a0b05');
+    R(10,44,42,3,'#5c3a21'); R(10,92,42,3,'#5c3a21'); R(10,44,3,50,'#5c3a21'); R(49,44,3,50,'#5c3a21'); R(30,46,2,46,'#5c3a21'); R(12,68,38,2,'#5c3a21');
+    R(134,174,38,48,'#4a2511'); R(138,186,30,36,'#1a0b05');
     const fl = Math.sin(tick*0.25)*2;
-    rect(144, 204+fl, 18, 18-fl, '#ea580c');
-    rect(148, 210+fl, 10, 12-fl, '#facc15');
-
-    // Wooden floorboards & rug
-    rect(0, 222, W, 98, '#3b2314');
-    for (let y=222; y<320; y+=10) rect(0, y, W, 1, '#29170c');
-    rect(30, 226, 120, 16, '#7f1d1d');
-    rect(34, 228, 112, 12, '#991b1b');
+    R(144,204+fl,18,18-fl,'#ea580c'); R(148,210+fl,10,12-fl,'#facc15');
+    R(0,222,W,98,'#3b2314'); for (let y=222;y<320;y+=10) R(0,y,W,1,'#29170c');
+    R(30,226,120,16,'#7f1d1d'); R(34,228,112,12,'#991b1b');
   }
 
   function drawTree() {
-    ctx.save();
-    // Tilt the tree based on balance!
-    const tiltRad = (run.balance / 100) * 0.16;
-    ctx.translate(90, 224);
-    ctx.rotate(tiltRad);
-    ctx.translate(-90, -224);
-
-    // Tree Stand & Trunk
-    rect(82, 206, 16, 18, '#5c3a21');
-    rect(70, 220, 40, 6, '#b91c1c');
-    rect(74, 217, 32, 4, '#dc2626');
-
-    // Layered pixel pine boughs (4 lush tiers)
-    const layers = [
-      { y: 170, w: 124, h: 40 },
-      { y: 134, w: 102, h: 40 },
-      { y: 100, w: 76,  h: 38 },
-      { y: 66,  w: 48,  h: 36 }
-    ];
-    layers.forEach((L, idx) => {
-      const steps = 8;
-      for (let i=0; i<steps; i++) {
-        const frac = (i+1)/steps;
-        const cw = L.w * frac;
-        const cy = L.y + (L.h/steps)*i;
-        const col = i % 2 === 0 ? '#1b4332' : '#2d6a4f';
-        rect(90 - cw/2, cy, cw, (L.h/steps)+1, col);
-        // Highlight tips
-        rect(90 - cw/2, cy, 3, 2, '#40916c');
-        rect(90 + cw/2 - 3, cy, 3, 2, '#40916c');
+    ctx.save(); ctx.translate(90,224); ctx.rotate((run.balance/100)*0.16); ctx.translate(-90,-224);
+    R(82,206,16,18,'#5c3a21'); R(70,220,40,6,'#b91c1c'); R(74,217,32,4,'#dc2626');
+    [{y:170,w:124,h:40},{y:134,w:102,h:40},{y:100,w:76,h:38},{y:66,w:48,h:36}].forEach(L => {
+      for (let i=0;i<8;i++) {
+        const cw = L.w*(i+1)/8, cy = L.y+(L.h/8)*i;
+        R(90-cw/2, cy, cw, L.h/8+1, i%2===0?'#1b4332':'#2d6a4f');
+        R(90-cw/2, cy, 3, 2, '#40916c'); R(90+cw/2-3, cy, 3, 2, '#40916c');
       }
     });
-
-    // Draw Slots & Placed Ornaments
-    run.slots.forEach((s, i) => {
-      const sx = s.x + (s.creak ? Math.sin(tick*0.8)*1.2 : 0);
-      const sy = s.y + (s.creak ? 2 : 0);
-
+    run.slots.forEach(s => {
+      const sx = s.x + (s.creak ? Math.sin(tick*0.8)*1.2 : 0), sy = s.y + (s.creak ? 2 : 0);
       if (!s.orn) {
-        // Empty slot ring
-        const pulse = (selectedHandIdx !== -1) ? (Math.sin(tick*0.2)*0.4 + 0.6) : 0.35;
-        ctx.fillStyle = `rgba(255, 246, 229, ${pulse})`;
-        ctx.fillRect(sx-6, sy-6, 12, 12);
-        rect(sx-5, sy-5, 10, 10, '#1b4332');
-        txt(`${s.cap}w`, sx, sy+2, '#95d5b2', 5);
+        const p = selIdx !== -1 ? Math.sin(tick*0.2)*0.4+0.6 : 0.35;
+        ctx.fillStyle = `rgba(255,246,229,${p})`; ctx.fillRect(sx-6,sy-6,12,12);
+        R(sx-5,sy-5,10,10,'#1b4332'); T(`${s.cap}w`, sx, sy+2, '#95d5b2', 5);
       } else {
-        // Active scoring halo
-        if (activeSlotAnim === s.id) {
-          ctx.fillStyle = 'rgba(253, 224, 71, 0.45)';
-          ctx.beginPath(); ctx.arc(sx, sy, 13, 0, Math.PI*2); ctx.fill();
-        }
-        drawOrnamentSprite(s.orn, sx, sy, 1);
+        if (activeSlot === s.id) { ctx.fillStyle='rgba(253,224,71,0.45)'; ctx.beginPath(); ctx.arc(sx,sy,13,0,6.28); ctx.fill(); }
+        drawOrn(s.orn, sx, sy, 1);
       }
     });
-
     ctx.restore();
   }
 
-  function drawOrnamentSprite(o, x, y, scale=1) {
-    ctx.save();
-    ctx.translate(Math.round(x), Math.round(y));
-    ctx.scale(scale, scale);
+  function drawOrn(o, x, y, sc=1) {
+    ctx.save(); ctx.translate(Math.round(x), Math.round(y)); ctx.scale(sc, sc);
+    R(-1,-7,2,2,'#cbd5e1');
+    if (o.id.startsWith('bauble')) { R(-4,-5,8,8,o.col); R(-5,-3,10,4,o.col); R(-3,-4,2,2,o.hi); }
+    else if (o.id.startsWith('lights')) { const b=Math.floor(tick/12)%2===0; R(-6,-2,12,1,'#1e293b'); R(-5,-1,3,4,b?o.col:o.hi); R(2,-1,3,4,b?o.hi:o.col); }
+    else if (o.id==='tinsel') { for (let i=-6;i<=4;i+=2) R(i,Math.sin(i)*2-1,2,3,(i+Math.floor(tick/8))%4===0?o.hi:o.col); }
+    else if (o.id==='candy') { R(-2,-5,4,2,o.col); R(1,-4,2,8,o.hi); R(1,-2,2,2,o.col); R(1,2,2,2,o.col); }
+    else if (o.id==='bell') { R(-3,-5,6,3,o.col); R(-5,-2,10,5,o.col); R(-2,-4,2,2,o.hi); R(-1,3,2,2,'#fef08a'); }
+    else if (o.id==='felt'||o.id==='star_top') { R(-1,-6,2,12,o.col); R(-6,-1,12,2,o.col); R(-3,-3,6,6,o.col); R(-1,-1,2,2,o.hi); }
+    else if (o.id==='nutcrk') { R(-3,-6,6,3,'#1e293b'); R(-2,-3,4,3,'#fed7aa'); R(-3,0,6,5,o.col); }
+    else if (o.id==='candle') { R(-2,-2,4,7,'#f8fafc'); R(-1,-6+(tick%6<3?0:1),2,4,'#fb923c'); }
+    else { R(-4,-4,8,8,o.col); R(-2,-2,4,4,o.hi); }
+    ctx.restore();
+  }
 
-    // Hook
-    rect(-1, -7, 2, 2, '#cbd5e1');
+  function drawHUD() {
+    const tier = TIERS[run.tierIdx];
+    R(0,0,W,38,'#120a18'); R(0,38,W,1,'#3b244d');
+    T(tier.name, 6, 10, '#fde047', 6, 'left'); T(`$${run.coins}`, W-6, 10, '#4ade80', 7, 'right');
+    R(6,14,112,8,'#2a1b36'); R(6,14,112*Math.min(1,run.tierScore/tier.goal),8,'#38bdf8');
+    T(`${run.tierScore} / ${tier.goal}`, 62, 20, '#ffffff', 6);
+    T(`HANDS:${run.turnsLeft}`, W-6, 20, '#f472b6', 6, 'right');
+    T(tier.bossDesc, W/2, 32, tier.boss ? '#fb923c' : '#94a3b8', 5);
+    run.heirlooms.forEach((h, i) => { R(6+i*16,42,13,13,'#2a1b36'); R(8+i*16,44,9,9,h.col); });
 
-    if (o.id.startsWith('bauble')) {
-      rect(-4, -5, 8, 8, o.col);
-      rect(-5, -3, 10, 4, o.col);
-      rect(-3, -4, 2, 2, o.hi);
-    } else if (o.id === 'lights_w' || o.id === 'lights_b') {
-      const blink = Math.floor(tick/12) % 2 === 0;
-      rect(-6, -2
+    R(6,206,52,10,'#120a18'); R(6+((run.balance+100)/200)*46,207,6,8,Math.abs(run.balance)>70?'#ef4444':'#4ade80');
+    T('BAL', 32, 204, '#cbd5e1', 5);
+    const mw = maxWatts();
+    R(W-58,206,52,10,'#120a18'); R(W-58,207,52*Math.min(1,run.watts/mw),8,run.watts>=mw?'#ef4444':'#facc15');
+    T(`FUSE ${run.watts}/${mw}W`, W-32, 204, '#fde047', 5);
+
+    if (state === 'SCORING') {
+      R(34,42,112,18,'#120a18'); T(`${curCheer}`, 62, 54, '#60a5fa', 9); T('x', 90, 54, '#ffffff', 8); T(`${curGlow}`, 118, 54, '#fbbf24', 9);
+    }
+
+    R(0,228,W,92,'#160d1f'); R(0,228,W,1,'#4c2c66');
+    if (selIdx !== -1 && run.hand[selIdx]) {
+      const o = run.hand[selIdx];
+      T(`${o.name}: ${o.desc} (${ornWt(o)}w,${o.watts}W)`, W/2, 239, '#fde047', 5);
+    } else T('TAP OR DRAG AN ORNAMENT TO A BRANCH', W/2, 239, '#94a3b8', 5);
+
+    run.hand.forEach((o, i) => {
+      const cx = 10+i*33, cy = 246-(selIdx===i?4:0);
+      R(cx,cy,29,36,selIdx===i?'#fde047':'#3b244d'); R(cx+1,cy+1,27,34,'#241433');
+      drawOrn(o, cx+14, cy+13, 1); T(`+${o.cheer}`, cx+14, cy+26, '#60a5fa', 5); T(`${ornWt(o)}w`, cx+14, cy+33, '#cbd5e1', 5);
+    });
+    R(26,288,128,24,state==='SCORING'?'#475569':'#e11d48'); R(26,288,128,2,'#fda4af');
+    T(state==='SCORING'?'SCORING...':'LIGHT IT UP!', W/2, 303, '#ffffff', 9);
+  }
+
+  function drawShop() {
+    R(0,0,W,H,'#181022'); T('THE ATTIC SHOP', W/2, 22, '#fde047', 10);
+    T(`COINS: $${run.coins}   WATER: ${run.hydration}/3`, W/2, 36, '#4ade80', 7);
+    T('BUY ORNAMENTS (ADD TO BIN)', W/2, 54, '#cbd5e1', 6);
+    shopOrns.forEach((o, i) => {
+      const x=10+i*55, y=60; R(x,y,50,62,o.sold?'#1e1629':'#2d1c3d');
+      if (!o.sold) {
+        drawOrn(o, x+25, y+18, 1.2); T(o.name.split(' ')[0], x+25, y+34, '#fff6e5', 6);
+        T(`+${o.cheer}/${o.glow}x`, x+25, y+44, '#60a5fa', 5);
+        R(x+8,y+48,34,11,run.coins>=o.cost?'#15803d':'#475569'); T(`$${o.cost}`, x+25, y+56, '#ffffff', 6);
+      } else T('SOLD', x+25, y+34, '#64748b', 6);
+    });
+    T('HEIRLOOM (PASSIVE RELIC)', W/2, 138, '#fbbf24', 6);
+    if (shopHeir && !shopHeir.sold) {
+      R(14,144,152,36,'#2d1c3d'); R(20,152,20,20,shopHeir.col);
+      T(shopHeir.name, 46, 158, '#fde047', 7, 'left'); T(shopHeir.desc, 46, 170, '#e2e8f0', 5, 'left');
+      R(134,154,28,16,run.coins>=shopHeir.cost?'#d97706':'#475569'); T(`$${shopHeir.cost}`, 148, 165, '#ffffff', 7);
+    } else { R(14,144,152,36,'#1e1629'); T('SOLD OUT', W/2, 165, '#64748b', 7); }
+
+    R(14,190,152,24,(run.coins>=2&&run.hydration<3)?'#0284c7':'#334155');
+    T(run.hydration>=3?'TREE HYDRATED (MAX)':'WATER TREE ($2) -> +1 HYDRATION', W/2, 205, '#ffffff'
