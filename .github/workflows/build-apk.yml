@@ -109,66 +109,11 @@ jobs:
           import android.annotation.SuppressLint
           import android.os.Bundle
           import android.view.View
-          import android.webkit.WebSettings
+          import android.webkit.WebChromeClient
           import android.webkit.WebView
           import android.webkit.WebViewClient
           import androidx.appcompat.app.AppCompatActivity
 
           class MainActivity : AppCompatActivity() {
-              private lateinit var webView: WebView
-
-              @SuppressLint("SetJavaScriptEnabled")
-              override fun onCreate(savedInstanceState: Bundle?) {
-                  super.onCreate(savedInstanceState)
-                  window.decorView.systemUiVisibility = (
-                      View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
-                      or View.SYSTEM_UI_FLAG_FULLSCREEN
-                      or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
-                  )
-                  webView = WebView(this).apply {
-                      settings.javaScriptEnabled = true
-                      settings.domStorageEnabled = true
-                      settings.mediaPlaybackRequiresUserGesture = false
-                      settings.cacheMode = WebSettings.LOAD_DEFAULT
-                      settings.useWideViewPort = true
-                      settings.loadWithOverviewMode = true
-                      webViewClient = WebViewClient()
-                      setBackgroundColor(0xFF140E1A.toInt())
-                      loadUrl("file:///android_asset/index.html")
-                  }
-                  setContentView(webView)
-              }
-
-              override fun onWindowFocusChanged(hasFocus: Boolean) {
-                  super.onWindowFocusChanged(hasFocus)
-                  if (hasFocus) {
-                      window.decorView.systemUiVisibility = (
-                          View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
-                          or View.SYSTEM_UI_FLAG_FULLSCREEN
-                          or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
-                      )
-                  }
-              }
-          }
-          EOF
-
-      - name: Set up JDK 17
-        uses: actions/setup-java@v4
-        with:
-          distribution: 'temurin'
-          java-version: '17'
-
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.7'
-
-      - name: Build Debug APK
-        run: gradle assembleDebug
-
-      - name: Upload APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: Tree-Topper-v1-APK
-          path: app/build/outputs/apk/debug/app-debug.apk
-          
+              private lateinit
+              
